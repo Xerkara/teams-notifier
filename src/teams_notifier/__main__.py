@@ -86,6 +86,11 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
                 log.warning("Ağ yok, çalıştırma atlandı: %s", exc)
                 print(f"Ağa ulaşılamadı, atlandı: {exc}", file=sys.stderr)
                 return 0
+    if not args.dry_run:
+        log.info(
+            "Çalıştırma bitti: %d sınıf, %d bildirim, %d ilk tarama, %d hatalı sınıf",
+            result.teams, result.notifications, len(result.baselined), len(result.failed_teams),
+        )
     _print_result(result, args.dry_run)
     return 0 if result.ok else 1
 
