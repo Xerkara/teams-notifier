@@ -47,6 +47,14 @@ class NtfyConfig:
 
 
 @dataclass(frozen=True)
+class TelegramConfig:
+    # Açıkken bildirimler ntfy yerine Telegram'a gider.
+    enabled: bool = False
+    bot_token: str = ""
+    chat_id: str = ""
+
+
+@dataclass(frozen=True)
 class ScheduleConfig:
     timezone: str = "Europe/Istanbul"
 
@@ -86,6 +94,7 @@ class DownloadConfig:
 class Config:
     auth: AuthConfig
     ntfy: NtfyConfig
+    telegram: TelegramConfig
     schedule: ScheduleConfig
     reminders: RemindersConfig
     files: FilesConfig
@@ -102,6 +111,7 @@ class Config:
 _SECTIONS: dict[str, type] = {
     "auth": AuthConfig,
     "ntfy": NtfyConfig,
+    "telegram": TelegramConfig,
     "schedule": ScheduleConfig,
     "reminders": RemindersConfig,
     "files": FilesConfig,
@@ -150,6 +160,9 @@ def _validate(cfg: Config) -> None:
 
     if not cfg.ntfy.server.startswith(("https://", "http://")):
         raise ConfigError("[ntfy] server http:// veya https:// ile başlamalı.")
+
+    if cfg.telegram.enabled and not (cfg.telegram.bot_token and cfg.telegram.chat_id):
+        raise ConfigError("[telegram] açıkken bot_token ve chat_id dolu olmalı.")
 
     days = cfg.reminders.thresholds_days
     if not all(isinstance(d, int) and not isinstance(d, bool) and d >= 0 for d in days):

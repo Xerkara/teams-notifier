@@ -69,3 +69,11 @@ def test_ntfy_server_scheme_is_checked(tmp_path):
 def test_broken_toml_is_reported(tmp_path):
     with pytest.raises(ConfigError):
         load_config(write(tmp_path, "[ntfy\n"))
+
+
+def test_telegram_is_off_by_default_and_needs_credentials(tmp_path):
+    assert load_config(tmp_path / "yok.toml").telegram.enabled is False
+    with pytest.raises(ConfigError, match="telegram"):
+        load_config(write(tmp_path, "[telegram]\nenabled = true\n"))
+    cfg = load_config(write(tmp_path, '[telegram]\nenabled = true\nbot_token = "a"\nchat_id = "1"\n'))
+    assert cfg.telegram.chat_id == "1"

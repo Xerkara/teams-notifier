@@ -10,7 +10,7 @@ from .config import Config
 from .errors import AuthRequired, GraphError, NotifyError
 from .files import FileTracker, build_notifications
 from .graph import GraphClient
-from .notify import Notifier
+from .notify import Notifier, TelegramNotifier
 from .state import State
 
 log = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ class RunResult:
         return not self.failed_teams
 
 
-def run(cfg: Config, state: State, client: GraphClient, notifier: Notifier) -> RunResult:
+def run(cfg: Config, state: State, client: GraphClient, notifier: Notifier | TelegramNotifier) -> RunResult:
     result = RunResult()
     tracker = FileTracker(client, state)
     excluded = {n.casefold() for n in cfg.files.exclude_classes}
@@ -63,7 +63,7 @@ def run(cfg: Config, state: State, client: GraphClient, notifier: Notifier) -> R
     return result
 
 
-def alert_auth_required(cfg: Config, state: State, notifier: Notifier) -> bool:
+def alert_auth_required(cfg: Config, state: State, notifier: Notifier | TelegramNotifier) -> bool:
     """Oturum bittiyse günde en fazla bir kez telefona uyarı gönderir."""
     today = datetime.now(cfg.tz).date().isoformat()
     if state.get_meta("auth_alert_date") == today:

@@ -14,7 +14,7 @@ from .auth import Auth
 from .config import Config, data_dir, default_config_path, load_config, write_initial_config
 from .errors import AuthRequired, NetworkError, TeamsNotifierError
 from .graph import GraphClient
-from .notify import Notifier, generate_topic
+from .notify import Notifier, TelegramNotifier, generate_topic
 from .runner import RunResult, alert_auth_required, run
 from .state import State
 
@@ -33,7 +33,9 @@ def setup_logging() -> None:
     root.addHandler(handler)
 
 
-def _make_notifier(cfg: Config, dry_run: bool = False) -> Notifier:
+def _make_notifier(cfg: Config, dry_run: bool = False) -> Notifier | TelegramNotifier:
+    if cfg.telegram.enabled:
+        return TelegramNotifier(cfg.telegram, dry_run=dry_run)
     return Notifier(cfg.ntfy, dry_run=dry_run)
 
 
@@ -148,6 +150,7 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
     print(f"Sürüm        : {__version__}")
     print(f"Veri klasörü : {data_dir()}")
     print(f"Config       : {cfg.path or '(dosya yok, varsayılanlar)'}")
+    print(f"Bildirim     : {'Telegram' if cfg.telegram.enabled else 'ntfy'}")
     print(f"Oturum       : {user or 'yok — `teams-notifier login` çalıştır'}")
     with State() as state:
         teams = state.list_teams()

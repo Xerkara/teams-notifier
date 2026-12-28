@@ -13,6 +13,12 @@ server = "https://ntfy.sh"
 topic = ""        # setup tahmin edilemez uzun bir topic üretir
 token = ""        # kendi ntfy sunucun için isteğe bağlı
 
+[telegram]
+# Açılırsa bildirimler ntfy yerine Telegram'a gider (apps_script/ ile aynı bot ve sohbet).
+enabled = false
+bot_token = ""    # gizli: @BotFather verir
+chat_id = ""      # apps_script'teki findChatId bulur
+
 [schedule]
 timezone = "Europe/Istanbul"
 

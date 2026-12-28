@@ -1,9 +1,9 @@
 import pytest
 import requests
 
-from teams_notifier.config import NtfyConfig
+from teams_notifier.config import NtfyConfig, TelegramConfig
 from teams_notifier.errors import NetworkError, NotifyError
-from teams_notifier.notify import MAX_MESSAGE_BYTES, Notifier, generate_topic, split_message
+from teams_notifier.notify import MAX_MESSAGE_BYTES, Notifier, TelegramNotifier, generate_topic, split_message
 
 
 class FakeResp:
@@ -122,3 +122,48 @@ def test_multi_part_titles_are_numbered():
     count = n.send("Başlık", text)
     assert count == len(s.posts) > 1
     assert s.posts[0]["json"]["title"] == f"Başlık (1/{count})"
+
+
+def make_tg(session=None, **kw):
+    session = session or FakeSession()
+    cfg = TelegramConfig(enabled=True, bot_token="123:GIZLI", chat_id="42")
+    return TelegramNotifier(cfg, session=session, **kw), session
+
+
+def test_telegram_payload():
+    n, s = make_tg()
+    n.send("📁 Fizik", "Ödev.pdf", tags=("x",), click="https://x.example/f")
+    post = s.posts[0]
+    assert post["url"] == "https://api.telegram.org/bot123:GIZLI/sendMessage"
+    assert post["json"]["chat_id"] == "42"
+    assert post["json"]["text"] == "📁 Fizik\n\nÖdev.pdf"
+    assert post["json"]["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://x.example/f"
+
+
+def test_telegram_drops_non_http_click():
+    n, s = make_tg()
+    n.send("t", "m", click="javascript:alert(1)")
+    assert "reply_markup" not in s.posts[0]["json"]
+
+
+@pytest.mark.parametrize(
+    ("result", "error"),
+    [
+        (FakeResp(401), NotifyError),
+        (requests.ConnectionError("/bot123:GIZLI/sendMessage"), NetworkError),
+        (requests.exceptions.InvalidURL("/bot123:GIZLI/sendMessage"), NotifyError),
+    ],
+)
+def test_telegram_errors_do_not_leak_token(result, error):
+    n, _ = make_tg(session=FakeSession(result))
+    with pytest.raises(error) as exc:
+        n.send("t", "m")
+    assert "GIZLI" not in str(exc.value)
+    assert exc.value.__suppress_context__ or exc.value.__context__ is None
+
+
+def test_telegram_dry_run_sends_nothing():
+    out = []
+    n, s = make_tg(dry_run=True, out=out.append)
+    n.send("Başlık", "Mesaj")
+    assert s.posts == [] and "Mesaj" in out[0]

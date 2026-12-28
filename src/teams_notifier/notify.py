@@ -1,4 +1,4 @@
-"""ntfy bildirimleri: JSON ile yayın (Türkçe karakterler için), mesaj bölme, öncelik, click."""
+"""Bildirim kanalları: ntfy (varsayılan) ve Telegram. Mesaj bölme, öncelik, click."""
 from __future__ import annotations
 
 import logging
@@ -8,13 +8,15 @@ from urllib.parse import urlparse
 
 import requests
 
-from .config import NtfyConfig
+from .config import NtfyConfig, TelegramConfig
 from .errors import NetworkError, NotifyError
 
 log = logging.getLogger(__name__)
 
 # ntfy mesaj sınırı 4096 bayt; JSON/başlık payı için aşağıda kalıyoruz.
 MAX_MESSAGE_BYTES = 3500
+
+TELEGRAM_API = "https://api.telegram.org"
 
 
 def generate_topic() -> str:
@@ -121,3 +123,66 @@ class Notifier:
         if not resp.ok:
             # Topic gizli; hata metnine ve loga koyma.
             raise NotifyError(f"ntfy {resp.status_code} döndürdü.")
+
+
+class TelegramNotifier:
+    """Notifier ile aynı `send` arayüzü; bildirimi Telegram botuyla gönderir."""
+
+    def __init__(
+        self,
+        cfg: TelegramConfig,
+        *,
+        session: requests.Session | None = None,
+        dry_run: bool = False,
+        out: Callable[[str], None] = print,
+        timeout: float = 15,
+    ):
+        self._cfg = cfg
+        self._session = session or requests.Session()
+        self._dry_run = dry_run
+        self._out = out
+        self._timeout = timeout
+
+    def send(
+        self,
+        title: str,
+        message: str,
+        *,
+        priority: int = 3,
+        tags: Sequence[str] = (),  # yalnızca ntfy'de karşılığı var
+        click: str | None = None,
+    ) -> int:
+        """Bildirimi gönderir (gerekirse parçalara böler). Gönderilen parça sayısını döner."""
+        if not 1 <= priority <= 5:
+            raise ValueError("priority 1-5 arasında olmalı")
+        if click and urlparse(click).scheme not in ("http", "https"):
+            click = None
+
+        parts = split_message(message)
+        for i, part in enumerate(parts, start=1):
+            part_title = title if len(parts) == 1 else f"{title} ({i}/{len(parts)})"
+            if self._dry_run:
+                self._out(f"[DRY-RUN] Telegram: {part_title}\n{part}\n")
+                continue
+            payload: dict = {
+                "chat_id": self._cfg.chat_id,
+                "text": f"{part_title}\n\n{part}",
+                "disable_notification": priority <= 2,
+                "link_preview_options": {"is_disabled": True},
+            }
+            if click:
+                payload["reply_markup"] = {"inline_keyboard": [[{"text": "Aç", "url": click}]]}
+            self._publish(payload)
+        return len(parts)
+
+    def _publish(self, payload: dict) -> None:
+        # Adres bot anahtarını içerir: hata metnine, loga ve istisna zincirine koyma.
+        url = f"{TELEGRAM_API}/bot{self._cfg.bot_token}/sendMessage"
+        try:
+            resp = self._session.post(url, json=payload, timeout=self._timeout)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise NetworkError(f"Telegram'a ulaşılamadı: {type(exc).__name__}") from None
+        except requests.RequestException as exc:
+            raise NotifyError(f"Telegram isteği başarısız: {type(exc).__name__}") from None
+        if not resp.ok:
+            raise NotifyError(f"Telegram {resp.status_code} döndürdü.")
